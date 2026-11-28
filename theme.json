@@ -1,0 +1,697 @@
+{
+  "meta": {
+    "titulo": "Syslog, procesamiento y reportes",
+    "categoria": "Plataforma SYSLOG · F5 BIG-IP",
+    "subtitulo": "Del tráfico de aplicaciones al informe final: cómo el par BIG-IP genera los eventos, la plataforma de logs los recibe, los almacena con retención y los convierte en reportes. Cinco etapas sobre la topología de referencia.",
+    "rotuloVista": "Vista de conjunto",
+    "aviso": "Estudio ilustrativo · sin logos de fabricante · cifras según el pliego de referencia (topologia_red.drawio)",
+    "etiqueta": "Preventa · gerencia de infraestructura"
+  },
+  "suelo": {
+    "color": "#f6f1e6",
+    "margen": 1.2
+  },
+  "camara": {
+    "fov": 38,
+    "theta": 0.48,
+    "phi": 0.66
+  },
+  "zonas": [
+    {
+      "id": "perimetral",
+      "nombre": "PERÍMETRO",
+      "x0": -5.8,
+      "z0": -2.6,
+      "x1": -2.4,
+      "z1": 3,
+      "color": "#2e6da4",
+      "opacidad": 0.07
+    },
+    {
+      "id": "aplicacion",
+      "nombre": "APLICACIÓN",
+      "x0": -2,
+      "z0": -2,
+      "x1": 1.6,
+      "z1": -0.4,
+      "color": "#2e9e4f",
+      "opacidad": 0.07
+    },
+    {
+      "id": "logs",
+      "nombre": "LOGS",
+      "x0": -4.6,
+      "z0": -7.2,
+      "x1": 1.8,
+      "z1": -3.8,
+      "color": "#7a5aa8",
+      "opacidad": 0.07
+    }
+  ],
+  "dispositivos": [
+    {
+      "id": "internet",
+      "tipo": "internet",
+      "nombre": "Internet / red externa",
+      "etiqueta": "Internet",
+      "x": -8.4,
+      "z": 0,
+      "rol": "Origen del tráfico de aplicaciones y destino de las respuestas.",
+      "color": "#37627f",
+      "ficha": {
+        "Rol": "Red pública",
+        "Trae": "Usuarios y tráfico de aplicaciones",
+        "Lleva": "Respuestas de las aplicaciones"
+      }
+    },
+    {
+      "id": "edge",
+      "tipo": "firewall",
+      "marca": "EDGE",
+      "nombre": "Firewall perimetral (edge)",
+      "etiqueta": "Firewall edge",
+      "x": -6.4,
+      "z": 0,
+      "rol": "Primera inspección: todo el tráfico entra y sale por aquí.",
+      "color": "#4a5568",
+      "ficha": {
+        "Función": "Perímetro",
+        "Posición": "Entre Internet y el BIG-IP",
+        "Sentido": "Entrada y salida"
+      }
+    },
+    {
+      "id": "bigip",
+      "tipo": "firewall",
+      "marca": "F5 BIG-IP",
+      "nombre": "BIG-IP — Nodo A (activo)",
+      "etiqueta": "BIG-IP Nodo A",
+      "x": -4,
+      "z": -1.2,
+      "despiece": true,
+      "rol": "Nodo activo: recibe el tráfico, aplica la política y envía los eventos por syslog.",
+      "color": "#0e2f4e",
+      "ficha": {
+        "Plataforma": "F5 BIG-IP 5900 (ilustrativo)",
+        "Rol": "Nodo activo",
+        "Módulos": "LTM / ASM / AVR (supuesto)",
+        "Envío de logs": "HSL y syslog TLS"
+      }
+    },
+    {
+      "id": "bigip_b",
+      "tipo": "firewall",
+      "marca": "F5 BIG-IP",
+      "nombre": "BIG-IP — Nodo B (en espera)",
+      "etiqueta": "BIG-IP Nodo B",
+      "x": -4,
+      "z": 1.8,
+      "rol": "Nodo en espera: mantiene la configuración sincronizada y toma el servicio si el activo falla.",
+      "color": "#14486f",
+      "ficha": {
+        "Plataforma": "F5 BIG-IP 5900 (ilustrativo)",
+        "Rol": "Nodo en espera",
+        "Sincronización": "Config sync (supuesto A/H)",
+        "Papel": "Continuidad del servicio"
+      }
+    },
+    {
+      "id": "pool",
+      "tipo": "servidor",
+      "nombre": "Pool de servidores de aplicación",
+      "etiqueta": "Pool de app",
+      "x": -1.4,
+      "z": -1.2,
+      "rol": "Servidores web y de aplicación que atienden cada VIP publicada.",
+      "color": "#2f7f5a",
+      "ficha": {
+        "Rol": "Servidores de aplicación",
+        "Acceso": "Load balancing (VIP → pool)",
+        "Estado": "Comprobación de salud"
+      }
+    },
+    {
+      "id": "backend",
+      "tipo": "servidor",
+      "nombre": "Servicios backend / APIs",
+      "etiqueta": "Backend / APIs",
+      "x": 0.8,
+      "z": -1.2,
+      "rol": "APIs y base de datos que sostienen la aplicación, detrás del pool.",
+      "color": "#256b4a",
+      "ficha": {
+        "Rol": "Backend / APIs",
+        "Acceso": "Desde el pool",
+        "Exposición": "No directa a Internet"
+      }
+    },
+    {
+      "id": "collector",
+      "tipo": "servidor",
+      "nombre": "Colector SYSLOG",
+      "etiqueta": "Colector syslog",
+      "x": -4,
+      "z": -4.4,
+      "rol": "Recibe los eventos de ambos nodos, en RFC 5424 sobre TLS, y los normaliza.",
+      "color": "#6b5b8e",
+      "ficha": {
+        "Rol": "Ingesta de eventos",
+        "Protocolo": "RFC 5424 sobre TLS (6514)",
+        "También": "HSL",
+        "Tarea": "Normalización"
+      }
+    },
+    {
+      "id": "index",
+      "tipo": "servidor",
+      "nombre": "Motor de índice y retención (ILM)",
+      "etiqueta": "Índice / ILM",
+      "x": -1.4,
+      "z": -4.4,
+      "rol": "Indexa los eventos para búsqueda y aplica la política de retención.",
+      "color": "#2f8f57",
+      "ficha": {
+        "Rol": "Índice invertido",
+        "Retención": "90 días y 9 meses",
+        "Búsqueda": "Por campos y rangos"
+      }
+    },
+    {
+      "id": "storage",
+      "tipo": "base_datos",
+      "nombre": "Almacenamiento RAID-6",
+      "etiqueta": "Almacenamiento",
+      "x": 1.2,
+      "z": -4.4,
+      "rol": "Guarda los eventos indexados; la purga es automática al vencer la retención.",
+      "color": "#5a6b7c",
+      "ficha": {
+        "Configuración": "RAID-6 (5+2 + hot spare)",
+        "Capacidad": "4,8 TB brutos / 3,0 TB útiles",
+        "Purga": "Automática por retención"
+      }
+    },
+    {
+      "id": "reports",
+      "tipo": "analizador",
+      "nombre": "Motor de reportes históricos",
+      "etiqueta": "Reportes",
+      "x": -1.4,
+      "z": -6.6,
+      "rol": "Búsqueda, filtrado y exportación de los eventos guardados.",
+      "color": "#6b5b8e",
+      "ficha": {
+        "Rol": "Reportes históricos",
+        "Formatos": "CSV / JSON / PDF",
+        "Consultas": "Campos, rangos y guardias"
+      }
+    },
+    {
+      "id": "console",
+      "tipo": "portatil",
+      "nombre": "Consola web de consulta y reportes",
+      "etiqueta": "Consola web",
+      "x": 1.2,
+      "z": -6.6,
+      "rol": "Donde la gerencia consulta, filtra y exporta los informes.",
+      "ficha": {
+        "Rol": "Consulta y reportes",
+        "Acceso": "Web / API",
+        "Control": "RBAC"
+      }
+    }
+  ],
+  "enlaces": [
+    {
+      "id": "internet-edge",
+      "de": "internet",
+      "a": "edge",
+      "color": "#2e9e4f",
+      "grosor": 0.024,
+      "particulas": 4
+    },
+    {
+      "id": "edge-bigip",
+      "de": "edge",
+      "a": "bigip",
+      "color": "#2e9e4f",
+      "grosor": 0.026,
+      "particulas": 5
+    },
+    {
+      "id": "egreso-bigip",
+      "de": "bigip",
+      "a": "edge",
+      "color": "#2e9e4f",
+      "grosor": 0.022,
+      "particulas": 3,
+      "arco": 1.5
+    },
+    {
+      "id": "egreso-wan",
+      "de": "edge",
+      "a": "internet",
+      "color": "#2e9e4f",
+      "grosor": 0.022,
+      "particulas": 3,
+      "arco": 1.5
+    },
+    {
+      "id": "ha",
+      "de": "bigip",
+      "a": "bigip_b",
+      "color": "#7a5aa8",
+      "grosor": 0.016,
+      "particulas": 2
+    },
+    {
+      "id": "vip-pool",
+      "de": "bigip",
+      "a": "pool",
+      "color": "#2e9e4f",
+      "grosor": 0.024,
+      "particulas": 4
+    },
+    {
+      "id": "pool-be",
+      "de": "pool",
+      "a": "backend",
+      "color": "#2e9e4f",
+      "grosor": 0.02,
+      "particulas": 3
+    },
+    {
+      "id": "syslog",
+      "de": "bigip",
+      "a": "collector",
+      "color": "#e8890c",
+      "grosor": 0.03,
+      "particulas": 6
+    },
+    {
+      "id": "col-idx",
+      "de": "collector",
+      "a": "index",
+      "color": "#2e6da4",
+      "grosor": 0.02,
+      "particulas": 4
+    },
+    {
+      "id": "idx-stg",
+      "de": "index",
+      "a": "storage",
+      "color": "#2e6da4",
+      "grosor": 0.02,
+      "particulas": 3
+    },
+    {
+      "id": "idx-rep",
+      "de": "index",
+      "a": "reports",
+      "color": "#2e6da4",
+      "grosor": 0.018,
+      "particulas": 3
+    },
+    {
+      "id": "rep-con",
+      "de": "reports",
+      "a": "console",
+      "color": "#2e6da4",
+      "grosor": 0.018,
+      "particulas": 3
+    }
+  ],
+  "etiquetas": [
+    {
+      "id": "procesamiento",
+      "texto": "Procesamiento",
+      "dispositivo": "bigip",
+      "ancla": "cpu",
+      "punto": [
+        0,
+        0.28,
+        0.1
+      ],
+      "etapas": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "aceleracion",
+      "texto": "Aceleración de tráfico",
+      "dispositivo": "bigip",
+      "ancla": "np7",
+      "punto": [
+        0,
+        0.34,
+        0.08
+      ],
+      "etapas": [
+        1
+      ]
+    },
+    {
+      "id": "energia",
+      "texto": "Fuentes redundantes",
+      "dispositivo": "bigip",
+      "ancla": "psu",
+      "punto": [
+        0,
+        0.3,
+        0
+      ],
+      "etapas": [
+        1
+      ]
+    }
+  ],
+  "etapas": [
+    {
+      "id": "trafico",
+      "icono": "entrada",
+      "titulo": "El tráfico de aplicaciones",
+      "caption": "El tráfico de aplicaciones entra desde Internet, cruza el edge y llega al par BIG-IP: una sola puerta para todo el servicio.",
+      "flujos": [
+        "internet-edge",
+        "edge-bigip"
+      ],
+      "despiece": 0,
+      "xray": false,
+      "duracion": 9,
+      "rotuloVista": "Vista de conjunto",
+      "inspector": {
+        "titulo": "Una sola puerta",
+        "texto": "Los usuarios y las aplicaciones están en Internet; el servicio no se expone en muchos puntos. Todo el tráfico cruza el firewall edge y llega al par BIG-IP, que es quien reparte hacia el pool.",
+        "puntos": [
+          "El edge es la primera inspección antes de tocar el BIG-IP.",
+          "El BIG-IP recibe el tráfico ya filtrado y con sesión creada.",
+          "Ida y vuelta: las respuestas salen por el mismo camino."
+        ],
+        "senal": [
+          0.18,
+          0.26,
+          0.24,
+          0.34,
+          0.3,
+          0.42,
+          0.38,
+          0.5
+        ],
+        "senalEtiqueta": "Actividad relativa",
+        "senalCifra": "creciente"
+      },
+      "metricas": {
+        "principal": {
+          "valor": "1",
+          "unidad": "puerta",
+          "etiqueta": "Entrada y salida por el mismo perímetro"
+        },
+        "detalle": [
+          {
+            "etiqueta": "Origen",
+            "valor": "Internet / red externa"
+          },
+          {
+            "etiqueta": "Perímetro",
+            "valor": "Firewall edge"
+          },
+          {
+            "etiqueta": "Destino",
+            "valor": "Par BIG-IP (HA)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "par",
+      "icono": "despiece",
+      "titulo": "El par BIG-IP en HA",
+      "caption": "La carcasa se abre: el nodo A atiende y el nodo B mantiene la configuración sincronizada para asumir el servicio.",
+      "enfoque": [
+        "bigip",
+        "bigip_b"
+      ],
+      "flujos": [
+        "ha"
+      ],
+      "despiece": 1,
+      "xray": false,
+      "bus": false,
+      "duracion": 10,
+      "camara": {
+        "theta": 0.72,
+        "phi": 0.92
+      },
+      "rotuloVista": "Despiece del par",
+      "inspector": {
+        "titulo": "Dos nodos, un servicio",
+        "texto": "El par trabaja con un nodo activo y otro en espera sincronizados. Si el activo deja de responder, el en espera toma el servicio sin cambiar la dirección a la que hablan los clientes. La carcasa se abre para ver de qué depende.",
+        "puntos": [
+          "Los puertos concentran la entrada del tráfico y la salida de los eventos.",
+          "El procesamiento evalúa cada solicitud y decide el reparto.",
+          "Las fuentes redundantes evitan que un corte de energía pare el servicio."
+        ],
+        "senal": [
+          0.3,
+          0.38,
+          0.34,
+          0.46,
+          0.42,
+          0.5,
+          0.46,
+          0.54
+        ],
+        "senalEtiqueta": "Actividad relativa",
+        "senalCifra": "estable"
+      },
+      "metricas": {
+        "principal": {
+          "valor": "2",
+          "unidad": "nodos",
+          "etiqueta": "Par activo y en espera con conmutación"
+        },
+        "detalle": [
+          {
+            "etiqueta": "Sincronización",
+            "valor": "Config sync (supuesto)"
+          },
+          {
+            "etiqueta": "Módulos",
+            "valor": "LTM / ASM / AVR (supuesto)"
+          },
+          {
+            "etiqueta": "Logs",
+            "valor": "HSL y syslog TLS"
+          }
+        ]
+      }
+    },
+    {
+      "id": "politica",
+      "icono": "politica",
+      "titulo": "Política por aplicación",
+      "caption": "El BIG-IP publica una VIP por aplicación y reparte entre los servidores del pool: la política decide, el pool responde.",
+      "enfoque": [
+        "bigip",
+        "pool",
+        "backend"
+      ],
+      "flujos": [
+        "edge-bigip",
+        "vip-pool",
+        "pool-be"
+      ],
+      "despiece": 0.72,
+      "xray": false,
+      "bus": true,
+      "duracion": 10,
+      "camara": {
+        "theta": 0.58,
+        "phi": 0.96
+      },
+      "rotuloVista": "Política y reparto",
+      "inspector": {
+        "titulo": "Una dirección, varios servidores",
+        "texto": "La aplicación habla con una VIP; detrás, el pool reparte las peticiones entre los servidores disponibles. La política decide qué aplicación va a qué pool, y el BIG-IP comprueba el estado de cada servidor antes de enviarle tráfico.",
+        "puntos": [
+          "La VIP oculta la infraestructura: cambiar un servidor no cambia la dirección.",
+          "La política se aplica por aplicación, no una regla global para todo.",
+          "El backend queda detrás del pool, sin exposición directa a Internet."
+        ],
+        "senal": [
+          0.5,
+          0.62,
+          0.56,
+          0.7,
+          0.64,
+          0.74,
+          0.68,
+          0.8
+        ],
+        "senalEtiqueta": "Actividad relativa",
+        "senalCifra": "alta"
+      },
+      "metricas": {
+        "principal": {
+          "valor": "1",
+          "unidad": "VIP",
+          "etiqueta": "Una dirección pública, varios servidores"
+        },
+        "detalle": [
+          {
+            "etiqueta": "Reparto",
+            "valor": "VIP → pool"
+          },
+          {
+            "etiqueta": "Política",
+            "valor": "Por aplicación"
+          },
+          {
+            "etiqueta": "Backend",
+            "valor": "Detrás del pool"
+          }
+        ]
+      }
+    },
+    {
+      "id": "salida",
+      "icono": "salida",
+      "titulo": "Salida a Internet",
+      "caption": "Las respuestas salen por el mismo edge hacia Internet: ida y vuelta inspeccionadas en un solo punto.",
+      "enfoque": [
+        "bigip",
+        "edge",
+        "internet"
+      ],
+      "flujos": [
+        "egreso-bigip",
+        "egreso-wan"
+      ],
+      "despiece": 0,
+      "xray": false,
+      "bus": false,
+      "duracion": 9,
+      "camara": {
+        "theta": 0.58,
+        "phi": 0.84
+      },
+      "rotuloVista": "Ruta de salida",
+      "inspector": {
+        "titulo": "El mismo camino de vuelta",
+        "texto": "La respuesta del servicio vuelve por el BIG-IP, cruza el edge y sale a Internet. Concentrar la salida en un solo punto significa una sola política que auditar y un solo lugar donde registrar lo que salió.",
+        "puntos": [
+          "La ruta inversa es simétrica: no hay puertas alternativas.",
+          "El edge inspecciona la salida igual que la entrada.",
+          "Todo lo que sale queda registrado para auditar."
+        ],
+        "senal": [
+          0.44,
+          0.4,
+          0.5,
+          0.46,
+          0.56,
+          0.5,
+          0.6,
+          0.55
+        ],
+        "senalEtiqueta": "Actividad relativa",
+        "senalCifra": "constante"
+      },
+      "metricas": {
+        "principal": {
+          "valor": "1",
+          "unidad": "puerta",
+          "etiqueta": "Ida y vuelta por el mismo edge"
+        },
+        "detalle": [
+          {
+            "etiqueta": "Protocolos",
+            "valor": "HTTPS / HTTP"
+          },
+          {
+            "etiqueta": "Inspección",
+            "valor": "En el edge"
+          },
+          {
+            "etiqueta": "Registro",
+            "valor": "Entrada y salida"
+          }
+        ]
+      }
+    },
+    {
+      "id": "visibilidad",
+      "icono": "registro",
+      "titulo": "De evento a reporte",
+      "caption": "El evento sale por syslog, se normaliza, se indexa, se guarda con retención y vuelve como reporte en la consola.",
+      "enfoque": [
+        "bigip",
+        "collector",
+        "index",
+        "storage",
+        "reports",
+        "console"
+      ],
+      "flujos": [
+        "syslog",
+        "col-idx",
+        "idx-stg",
+        "idx-rep",
+        "rep-con"
+      ],
+      "despiece": 0,
+      "xray": false,
+      "bus": false,
+      "duracion": 10,
+      "camara": {
+        "theta": 0.5,
+        "phi": 0.74
+      },
+      "rotuloVista": "Plataforma de logs",
+      "inspector": {
+        "titulo": "La evidencia también viaja",
+        "texto": "Ambos nodos envían sus eventos por syslog RFC 5424 sobre TLS al colector. Allí se normalizan, el motor de índice los prepara para buscar, el almacenamiento los conserva según la retención y el motor de reportes los entrega en la consola de consulta.",
+        "puntos": [
+          "El colector recibe de los dos nodos y normaliza host, severidad y fecha.",
+          "La retención decide cuánto se guarda y cuándo se purga solo.",
+          "Los reportes se exportan en CSV, JSON o PDF con trazabilidad."
+        ],
+        "senal": [
+          0.6,
+          0.54,
+          0.66,
+          0.58,
+          0.72,
+          0.64,
+          0.78,
+          0.7
+        ],
+        "senalEtiqueta": "Actividad relativa",
+        "senalCifra": "continua"
+      },
+      "metricas": {
+        "principal": {
+          "valor": "10",
+          "unidad": "GB/día",
+          "etiqueta": "Ingesta syslog (datos del pliego)"
+        },
+        "detalle": [
+          {
+            "etiqueta": "Retención",
+            "valor": "90 días / 9 meses"
+          },
+          {
+            "etiqueta": "Almacenamiento",
+            "valor": "RAID-6 5+2 + hot spare"
+          },
+          {
+            "etiqueta": "Exportación",
+            "valor": "CSV / JSON / PDF"
+          }
+        ]
+      }
+    }
+  ],
+  "escalaEquipos": 1.15
+}
